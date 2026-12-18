@@ -33,4 +33,11 @@ find "$BACKUP_DIR" -maxdepth 1 -type f -name "*-${SESSION_ID}.jsonl" -print 2>/d
       rm -f "$old" 2>/dev/null || true
     done
 
+RETENTION_DAYS="${COMPACT_PLUS_BACKUP_RETENTION_DAYS:-30}"
+[[ "$RETENTION_DAYS" =~ ^[0-9]+$ ]] || RETENTION_DAYS=30
+RETENTION_MINUTES=$((10#$RETENTION_DAYS * 1440))
+if (( RETENTION_MINUTES > 0 )); then
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name '[0-9]*-*.jsonl' -mmin "+$RETENTION_MINUTES" -delete 2>/dev/null || true
+fi
+
 exit 0

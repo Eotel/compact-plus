@@ -39,7 +39,7 @@ Recovery delivery differs per thread kind on Codex. `SessionStart(source=compact
 ## Hook Scripts
 
 - `sessionstart-export-session-id.sh`: SessionStart hook that appends `export CLAUDE_CODE_SESSION_ID=<id>` to `$CLAUDE_ENV_FILE`, making the session id available to subsequent Bash tool calls and skill scripts inside the same session. Runs on every SessionStart matcher.
-- `precompact-transcript-backup.sh`: backs up the transcript to the Claude Code or Codex backup directory during PreCompact.
+- `precompact-transcript-backup.sh`: backs up the transcript to the Claude Code or Codex backup directory during PreCompact, keeps the newest 20 backups per session, and removes backups older than `COMPACT_PLUS_BACKUP_RETENTION_DAYS` (default 30, `0` keeps every backup).
 - `precompact-state-summary.sh`: generates a state file during PreCompact using incremental transcript reads, semantic head/tail fallback, tool output squash, two-pass prompt metadata, custom `/compact` instructions, and Skills Invoked extraction.
 - `compaction-recovery.sh`: writes a recovery marker during PostCompact and clears the compact warning cooldown.
 - `userpromptsubmit-compaction-recovery.sh`: consumes the recovery marker once and injects a state file or transcript backup reference through additionalContext, including the original-source factual note and Skills Invoked guidance when present.
