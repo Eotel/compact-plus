@@ -693,11 +693,13 @@ test_transcript_backup_prunes_expired_copies() {
   write_rollout "$rollout" "retention" 500 1000
   backups="$HOME/.claude/backups/transcripts"
   mkdir -p "$backups"
-  for name in 1600000000-ended-session 1600000001-retention 1700000000-recent-session notes 2026Q3-export 1700000004-; do
+  for name in 1600000000-ended-session 1600000001-retention 1600000003-retention 1700000000-recent-session \
+      notes 2026Q3-export 1700000004- '1700000005-manual export'; do
     printf '{}\n' > "$backups/$name.jsonl"
   done
   touch -t 202001010000 "$backups/1600000000-ended-session.jsonl" "$backups/1600000001-retention.jsonl" \
-    "$backups/notes.jsonl" "$backups/2026Q3-export.jsonl" "$backups/1700000004-.jsonl"
+    "$backups/1600000003-retention.jsonl" "$backups/notes.jsonl" "$backups/2026Q3-export.jsonl" \
+    "$backups/1700000004-.jsonl" "$backups/1700000005-manual export.jsonl"
 
   input=$(jq -nc --arg path "$rollout" '{
     session_id: "retention",
@@ -709,10 +711,12 @@ test_transcript_backup_prunes_expired_copies() {
     "$ROOT/hooks/precompact-transcript-backup.sh" <<< "$input"
   assert_not_file "$backups/1600000000-ended-session.jsonl" "Backups older than the default retention period are removed"
   assert_file "$backups/1700000000-recent-session.jsonl" "Backups within the retention period are kept"
-  assert_file "$backups/1600000001-retention.jsonl" "Expired backups of the compacting session are kept"
+  assert_not_file "$backups/1600000001-retention.jsonl" "Older expired backups of the compacting session are removed"
+  assert_file "$backups/1600000003-retention.jsonl" "The newest existing backup of the compacting session is kept"
   assert_file "$backups/notes.jsonl" "Files the hook did not name are kept"
   assert_file "$backups/2026Q3-export.jsonl" "Names starting with a digit but not an epoch are kept"
   assert_file "$backups/1700000004-.jsonl" "Names without a session key are kept"
+  assert_file "$backups/1700000005-manual export.jsonl" "Names whose key is not a session id are kept"
   if ! find "$backups" -type f -name '*-retention.jsonl' -newer "$backups/notes.jsonl" -print -quit | grep -q .; then
     fail "The current session backup is written"
   fi
