@@ -144,6 +144,7 @@ Example disabling the fallback:
 | `COMPACT_PLUS_SQUASH_READ_LINES` | `100` | Replaces Read tool output above N lines with `[Read: N lines from path]` |
 | `COMPACT_PLUS_SQUASH_BASH_CHARS` | `500` | Replaces Bash output above N characters with `[Bash: exit code, N chars output]` |
 | `COMPACT_PLUS_TWO_PASS` | `1` | Enables or disables two-pass self-critique |
+| `COMPACT_PLUS_BACKUP_RETENTION_DAYS` | `30` | Each PreCompact removes transcript backups older than N days, before copying the current transcript. The newest existing backup of the compacting session is kept. Set `0` to disable removal by age; the newest 20 backups per session are still kept |
 
 ### Warn Thresholds
 
@@ -163,7 +164,7 @@ When you pass natural-language instructions, such as `/compact keep the importan
 ## Runtime Flow
 
 1. **PreCompact hook**
-   - `precompact-transcript-backup.sh` copies the transcript JSONL to `~/.claude/backups/transcripts/` or `${CODEX_HOME:-$HOME/.codex}/backups/transcripts/`
+   - `precompact-transcript-backup.sh` copies the transcript JSONL to `~/.claude/backups/transcripts/` or `${CODEX_HOME:-$HOME/.codex}/backups/transcripts/`, keeps the newest 20 backups per session, and removes backups older than `COMPACT_PLUS_BACKUP_RETENTION_DAYS` except the compacting session's newest one
    - `precompact-state-summary.sh` applies semantic chunking and tool output squash to the transcript, then calls the primary or fallback backend and writes the 10-section state file
 2. **PostCompact hook**
    - `compaction-recovery.sh` resets the warning cooldown, and either consumes the injected mark left by `SessionStart` or writes a recovery marker when no injection has happened yet

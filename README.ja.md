@@ -144,6 +144,7 @@ fallback を無効化する例:
 | `COMPACT_PLUS_SQUASH_READ_LINES` | `100` | Read tool `> N` 行で `[Read: N lines from path]` に置換 |
 | `COMPACT_PLUS_SQUASH_BASH_CHARS` | `500` | Bash tool `> N` chars で `[Bash: exit code, N chars output]` に置換 |
 | `COMPACT_PLUS_TWO_PASS` | `1` | 2-pass self-critique on/off |
+| `COMPACT_PLUS_BACKUP_RETENTION_DAYS` | `30` | PreCompact のたびに、コピーの前に N 日より古い transcript のバックアップを削除する。圧縮するセッションの最新のバックアップは残す。`0` で日数による削除を無効にする。セッションごとに最新の 20 件を保持する処理は `0` でも動作する |
 
 ### warn 閾値
 
@@ -163,7 +164,7 @@ Claude CodeとCodexは別設定を使う。
 ## 動作フロー
 
 1. **PreCompact hook**
-   - `precompact-transcript-backup.sh` が transcript JSONL を `~/.claude/backups/transcripts/` または `${CODEX_HOME:-$HOME/.codex}/backups/transcripts/` にコピーする
+   - `precompact-transcript-backup.sh` が transcript JSONL を `~/.claude/backups/transcripts/` または `${CODEX_HOME:-$HOME/.codex}/backups/transcripts/` にコピーし、セッションごとに最新の 20 件を保持して、`COMPACT_PLUS_BACKUP_RETENTION_DAYS` より古いバックアップを、圧縮するセッションの最新の 1 件を除いて削除する
    - `precompact-state-summary.sh` が transcript を semantic chunking + tool output squash 後、primary / fallback backend で LLM を呼び、10 見出しの state file を書く
 2. **PostCompact hook**
    - `compaction-recovery.sh` が warn cooldown をリセットし、`SessionStart` が残した注入済み印があればそれを consume し、無ければ recovery marker を書く

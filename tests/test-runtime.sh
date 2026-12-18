@@ -687,6 +687,62 @@ test_codex_root_thread_recovers_once() {
   assert_empty "$output" "Root thread does not recover twice through UserPromptSubmit"
 }
 
+test_transcript_backup_prunes_expired_copies() {
+  local input missing rollout backups
+  rollout="$TEST_ROOT/retention.jsonl"
+  write_rollout "$rollout" "retention" 500 1000
+  backups="$HOME/.claude/backups/transcripts"
+  mkdir -p "$backups"
+  for name in 1600000000-ended-session 1600000001-retention 1600000003-retention 1700000000-recent-session \
+      notes 2026Q3-export 1700000004- '1700000005-manual export'; do
+    printf '{}\n' > "$backups/$name.jsonl"
+  done
+  touch -t 202001010000 "$backups/1600000000-ended-session.jsonl" "$backups/1600000001-retention.jsonl" \
+    "$backups/1600000003-retention.jsonl" "$backups/notes.jsonl" "$backups/2026Q3-export.jsonl" \
+    "$backups/1700000004-.jsonl" "$backups/1700000005-manual export.jsonl"
+
+  input=$(jq -nc --arg path "$rollout" '{
+    session_id: "retention",
+    transcript_path: $path,
+    trigger: "manual",
+    hook_event_name: "PreCompact"
+  }')
+  env -u COMPACT_PLUS_BACKUP_RETENTION_DAYS COMPACT_PLUS_RUNTIME=claude \
+    "$ROOT/hooks/precompact-transcript-backup.sh" <<< "$input"
+  assert_not_file "$backups/1600000000-ended-session.jsonl" "Backups older than the default retention period are removed"
+  assert_file "$backups/1700000000-recent-session.jsonl" "Backups within the retention period are kept"
+  assert_not_file "$backups/1600000001-retention.jsonl" "Older expired backups of the compacting session are removed"
+  assert_file "$backups/1600000003-retention.jsonl" "The newest existing backup of the compacting session is kept"
+  assert_file "$backups/notes.jsonl" "Files the hook did not name are kept"
+  assert_file "$backups/2026Q3-export.jsonl" "Names starting with a digit but not an epoch are kept"
+  assert_file "$backups/1700000004-.jsonl" "Names without a session key are kept"
+  assert_file "$backups/1700000005-manual export.jsonl" "Names whose key is not a session id are kept"
+  if ! find "$backups" -type f -name '*-retention.jsonl' -newer "$backups/notes.jsonl" -print -quit | grep -q .; then
+    fail "The current session backup is written"
+  fi
+
+  printf '{}\n' > "$backups/1600000002-other-session.jsonl"
+  touch -t 202001010000 "$backups/1600000002-other-session.jsonl"
+  missing=$(jq -nc --arg path "$TEST_ROOT/missing.jsonl" '{
+    session_id: "retention",
+    transcript_path: $path,
+    trigger: "manual",
+    hook_event_name: "PreCompact"
+  }')
+  env -u COMPACT_PLUS_BACKUP_RETENTION_DAYS COMPACT_PLUS_RUNTIME=claude \
+    "$ROOT/hooks/precompact-transcript-backup.sh" <<< "$missing"
+  assert_not_file "$backups/1600000002-other-session.jsonl" "Expired backups are removed even when the copy is skipped"
+
+  touch -t 202001010000 "$backups/1700000000-recent-session.jsonl"
+  COMPACT_PLUS_RUNTIME=claude COMPACT_PLUS_BACKUP_RETENTION_DAYS=0 \
+    "$ROOT/hooks/precompact-transcript-backup.sh" <<< "$input"
+  assert_file "$backups/1700000000-recent-session.jsonl" "Retention 0 disables removal by age"
+
+  COMPACT_PLUS_RUNTIME=claude COMPACT_PLUS_BACKUP_RETENTION_DAYS=08 \
+    "$ROOT/hooks/precompact-transcript-backup.sh" <<< "$input"
+  assert_not_file "$backups/1700000000-recent-session.jsonl" "A zero-padded retention value is read as decimal"
+}
+
 test_codex_manifest
 test_squash_slicing_is_order_independent
 test_session_id_priority
@@ -706,6 +762,7 @@ test_codex_recovery_is_one_shot
 test_marker_and_injected_mark_inject_once
 test_codex_subagent_keys_on_agent_id
 test_codex_root_thread_recovers_once
+test_transcript_backup_prunes_expired_copies
 
 if [[ "$FAILURES" -ne 0 ]]; then
   printf '%s test assertion(s) failed\n' "$FAILURES" >&2
